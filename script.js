@@ -1,9 +1,10 @@
-// ===== DOM =====
+// ===== DOM элементы =====
 const cityInput = document.getElementById('cityInput');
 const searchBtn = document.getElementById('searchBtn');
 const loading = document.getElementById('loading');
 const errorBox = document.getElementById('error');
 const weatherCard = document.getElementById('weatherCard');
+
 const cityName = document.getElementById('cityName');
 const countryName = document.getElementById('countryName');
 const temperature = document.getElementById('temperature');
@@ -15,78 +16,93 @@ const wind = document.getElementById('wind');
 const pressure = document.getElementById('pressure');
 const visibility = document.getElementById('visibility');
 
-// ===== Иконки по описанию погоды =====
-function getWeatherIcon(desc) {
-  const d = desc.toLowerCase();
-  if (d.includes('sun') || d.includes('clear')) return '☀️';
-  if (d.includes('partly') || d.includes('cloudy')) return '⛅';
-  if (d.includes('cloud') || d.includes('overcast')) return '☁️';
-  if (d.includes('rain') || d.includes('drizzle')) return '🌧️';
-  if (d.includes('thunder') || d.includes('storm')) return '⛈️';
-  if (d.includes('snow') || d.includes('sleet')) return '❄️';
-  if (d.includes('fog') || d.includes('mist') || d.includes('haze')) return '🌫️';
-  if (d.includes('wind')) return '💨';
-  return '🌤️';
-}
+// ===== Коды погоды → только русский =====
+const weatherMap = {
+  0:  { text: 'Ясно', icon: '☀️' },
+  1:  { text: 'Преимущественно ясно', icon: '🌤️' },
+  2:  { text: 'Переменная облачность', icon: '⛅' },
+  3:  { text: 'Пасмурно', icon: '☁️' },
+  45: { text: 'Туман', icon: '🌫️' },
+  48: { text: 'Изморозь', icon: '🌫️' },
+  51: { text: 'Лёгкая морось', icon: '🌦️' },
+  53: { text: 'Морось', icon: '🌦️' },
+  55: { text: 'Сильная морось', icon: '🌧️' },
+  61: { text: 'Небольшой дождь', icon: '🌧️' },
+  63: { text: 'Дождь', icon: '🌧️' },
+  65: { text: 'Сильный дождь', icon: '🌧️' },
+  71: { text: 'Небольшой снег', icon: '🌨️' },
+  73: { text: 'Снег', icon: '❄️' },
+  75: { text: 'Сильный снег', icon: '❄️' },
+  80: { text: 'Небольшой ливень', icon: '🌦️' },
+  81: { text: 'Ливень', icon: '🌧️' },
+  82: { text: 'Сильный ливень', icon: '⛈️' },
+  95: { text: 'Гроза', icon: '⛈️' },
+  96: { text: 'Гроза с градом', icon: '⛈️' },
+  99: { text: 'Сильная гроза с градом', icon: '⛈️' }
+};
 
-// ===== Запрос погоды через wttr.in =====
-async function getWeather(city) {
-  // format=j1 — полный JSON
-  // lang=ru — описание на русском (где поддерживается)
-  const url = `https://wttr.in/${encodeURIComponent(city)}?format=j1&lang=ru`;
-
+// ===== Поиск города (только русский) =====
+async function getCoordinates(city) {
+  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=ru&format=json`;
+  
   const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error('Не удалось получить данные о погоде');
-  }
-
+  if (!response.ok) throw new Error('Ошибка поиска города');
+  
   const data = await response.json();
-  return data;
+  
+  if (!data.results || data.results.length === 0) {
+    throw new Error('Город не найден');
+  }
+  
+  return data.results[0];
 }
 
-// ===== Отображение =====
+// ===== Получение погоды =====
+async function getWeather(lat, lon) {
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,surface_pressure,visibility&timezone=auto`;
+  
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('Не удалось получить данные о погоде');
+  
+  return await response.json();
+}
+
+// ===== Состояния =====
 function showLoading() {
   loading.classList.remove('hidden');
   errorBox.classList.add('hidden');
   weatherCard.classList.add('hidden');
 }
 
-function showError(msg) {
+function showError(message) {
   loading.classList.add('hidden');
   weatherCard.classList.add('hidden');
-  errorBox.textContent = msg;
+  errorBox.textContent = message;
   errorBox.classList.remove('hidden');
 }
 
-function showWeather(data) {
+function showWeather(geo, weather) {
   loading.classList.add('hidden');
   errorBox.classList.add('hidden');
   weatherCard.classList.remove('hidden');
 
-  const current = data.current_condition[0];
-  const area = data.nearest_area[0];
+  const current = weather.current;
+  const code = current.weather_code;
+  const info = weatherMap[code] || { text: 'Неизвестно', icon: '🌡️' };
 
-  // Город и страна
-  cityName.textContent = area.areaName[0].value;
-  countryName.textContent = area.country[0].value;
+  cityName.textContent = geo.name;               // будет на русском
+  countryName.textContent = geo.country || '';   // будет на русском
 
-  // Температура
-  temperature.textContent = current.temp_C;
-  feelsLike.textContent = `Ощущается как ${current.FeelsLikeC}°`;
+  temperature.textContent = Math.round(current.temperature_2m);
+  feelsLike.textContent = `Влажность ${current.relative_humidity_2m}%`;
 
-  // Описание
-  const desc = current.lang_ru 
-    ? current.lang_ru[0].value 
-    : current.weatherDesc[0].value;
-  
-  weatherDescription.textContent = desc;
-  weatherIcon.textContent = getWeatherIcon(current.weatherDesc[0].value);
+  weatherDescription.textContent = info.text;
+  weatherIcon.textContent = info.icon;
 
-  // Детали
-  humidity.textContent = `${current.humidity}%`;
-  wind.textContent = `${current.windspeedKmph} км/ч`;
-  pressure.textContent = `${current.pressure} мб`;
-  visibility.textContent = `${current.visibility} км`;
+  humidity.textContent = `${current.relative_humidity_2m}%`;
+  wind.textContent = `${Math.round(current.wind_speed_10m)} км/ч`;
+  pressure.textContent = current.surface_pressure ? `${Math.round(current.surface_pressure)} мб` : '—';
+  visibility.textContent = current.visibility ? `${(current.visibility / 1000).toFixed(1)} км` : '—';
 }
 
 // ===== Поиск =====
@@ -99,10 +115,11 @@ async function searchCity(city) {
   showLoading();
 
   try {
-    const data = await getWeather(city.trim());
-    showWeather(data);
+    const geo = await getCoordinates(city.trim());
+    const weather = await getWeather(geo.latitude, geo.longitude);
+    showWeather(geo, weather);
   } catch (err) {
-    showError('Город не найден или ошибка сети. Попробуйте ещё раз.');
+    showError(err.message || 'Город не найден или ошибка сети');
   }
 }
 
@@ -117,7 +134,7 @@ cityInput.addEventListener('keydown', (e) => {
   }
 });
 
-// Старт — Бишкек
+// ===== Старт =====
 window.addEventListener('DOMContentLoaded', () => {
   cityInput.value = 'Бишкек';
   searchCity('Бишкек');
